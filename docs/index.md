@@ -17,6 +17,7 @@ description: |-
 ### Optional
 
 - `ckbox` (Block, Optional) (see [below for nested schema](#nestedblock--ckbox))
+- `confluence` (Block, Optional) Confluence Cloud access, with the API token of an Atlassian account. (see [below for nested schema](#nestedblock--confluence))
 - `gobright` (Block, Optional) (see [below for nested schema](#nestedblock--gobright))
 - `zitadel` (Block, Optional) Zitadel SystemAPI access for managing instances on a Zitadel tenant. Authenticates as a configured SystemAPIUser via JWT profile. (see [below for nested schema](#nestedblock--zitadel))
 
@@ -30,6 +31,16 @@ Optional:
 - `organization_id` (String)
 - `password` (String, Sensitive)
 - `subscription_id` (String)
+
+
+<a id="nestedblock--confluence"></a>
+### Nested Schema for `confluence`
+
+Optional:
+
+- `base_url` (String) URL of the site, e.g. https://example.atlassian.net
+- `email` (String)
+- `token` (String, Sensitive)
 
 
 <a id="nestedblock--gobright"></a>
