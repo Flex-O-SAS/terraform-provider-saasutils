@@ -27,6 +27,8 @@ import (
 //
 // Each test creates its pages with a unique title and trashes them at the end.
 
+const integrationResource = "saasutils_confluence_page.test"
+
 type confluenceIntegration struct {
 	site, user, space, parent string
 	client                    *confluenceapi.Client
@@ -115,11 +117,11 @@ func (ci *confluenceIntegration) cleanup(t *testing.T, titles ...string) {
 
 // checkRemote reads the page from Confluence and checks its title, version,
 // parent and that its body holds marker (Confluence normalizes the storage format).
-func (ci *confluenceIntegration) checkRemote(name, title string, version int, marker string) resource.TestCheckFunc {
+func (ci *confluenceIntegration) checkRemote(title string, version int, marker string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[name]
+		rs, ok := s.RootModule().Resources[integrationResource]
 		if !ok {
-			return fmt.Errorf("%s not in state", name)
+			return fmt.Errorf("%s not in state", integrationResource)
 		}
 		p, err := ci.client.GetPage(context.Background(), rs.Primary.ID)
 		if err != nil {
@@ -159,11 +161,11 @@ func (ci *confluenceIntegration) checkTrashed(id *string) resource.TestCheckFunc
 	}
 }
 
-func captureID(name string, id *string) resource.TestCheckFunc {
+func captureID(id *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		rs, ok := s.RootModule().Resources[name]
+		rs, ok := s.RootModule().Resources[integrationResource]
 		if !ok {
-			return fmt.Errorf("%s not in state", name)
+			return fmt.Errorf("%s not in state", integrationResource)
 		}
 		*id = rs.Primary.ID
 		return nil
@@ -174,7 +176,7 @@ func captureID(name string, id *string) resource.TestCheckFunc {
 // rename, import, destroy.
 func TestIntegrationConfluencePage_lifecycle(t *testing.T) {
 	ci := newConfluenceIntegration(t)
-	name := "saasutils_confluence_page.test"
+	name := integrationResource
 	title := ci.title(t, "création")
 	renamed := ci.title(t, "renommée")
 	ci.cleanup(t, title, renamed)
@@ -191,7 +193,7 @@ func TestIntegrationConfluencePage_lifecycle(t *testing.T) {
 			{
 				Config: ci.config(title, body("marker-v1")),
 				Check: resource.ComposeTestCheckFunc(
-					captureID(name, &id),
+					captureID(&id),
 					resource.TestCheckResourceAttr(name, "version", "1"),
 					resource.TestCheckResourceAttrWith(name, "url", func(v string) error {
 						if want := fmt.Sprintf("https://%s/wiki/spaces/%s/pages/%s", ci.site, ci.space, id); v != want {
@@ -199,7 +201,7 @@ func TestIntegrationConfluencePage_lifecycle(t *testing.T) {
 						}
 						return nil
 					}),
-					ci.checkRemote(name, title, 1, "marker-v1"),
+					ci.checkRemote(title, 1, "marker-v1"),
 				),
 			},
 			{
@@ -211,7 +213,7 @@ func TestIntegrationConfluencePage_lifecycle(t *testing.T) {
 				Config: ci.config(title, body("marker-v2")),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "version", "2"),
-					ci.checkRemote(name, title, 2, "marker-v2"),
+					ci.checkRemote(title, 2, "marker-v2"),
 				),
 			},
 			{
@@ -234,7 +236,7 @@ func TestIntegrationConfluencePage_lifecycle(t *testing.T) {
 				Config: ci.config(title, body("marker-v2")),
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttr(name, "version", "4"),
-					ci.checkRemote(name, title, 4, "marker-v2"),
+					ci.checkRemote(title, 4, "marker-v2"),
 				),
 			},
 			{
@@ -243,7 +245,7 @@ func TestIntegrationConfluencePage_lifecycle(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPtr(name, "id", &id),
 					resource.TestCheckResourceAttr(name, "version", "5"),
-					ci.checkRemote(name, renamed, 5, "marker-v2"),
+					ci.checkRemote(renamed, 5, "marker-v2"),
 				),
 			},
 			{
@@ -260,7 +262,7 @@ func TestIntegrationConfluencePage_lifecycle(t *testing.T) {
 // same id, new version, configured body.
 func TestIntegrationConfluencePage_adopt(t *testing.T) {
 	ci := newConfluenceIntegration(t)
-	name := "saasutils_confluence_page.test"
+	name := integrationResource
 	title := ci.title(t, "existante")
 	ci.cleanup(t, title)
 
@@ -289,7 +291,7 @@ func TestIntegrationConfluencePage_adopt(t *testing.T) {
 				Check: resource.ComposeTestCheckFunc(
 					resource.TestCheckResourceAttrPtr(name, "id", &existingID),
 					resource.TestCheckResourceAttr(name, "version", "2"),
-					ci.checkRemote(name, title, 2, "adopted-marker"),
+					ci.checkRemote(title, 2, "adopted-marker"),
 				),
 			},
 		},
