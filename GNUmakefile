@@ -21,4 +21,7 @@ test:
 testacc:
 	TF_ACC=1 go test -v -cover -timeout 120m ./...
 
-.PHONY: fmt lint test testacc build install generate
+testint:
+	TF_ACC=1 go test -v -count=1 -timeout 30m -run 'TestIntegration' ./internal/provider/
+
+.PHONY: fmt lint test testacc testint build install generate

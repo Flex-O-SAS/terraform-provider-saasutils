@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
 	"terraform-provider-saasutils/internal/ckboxapi"
+	"terraform-provider-saasutils/internal/confluenceapi"
 	"terraform-provider-saasutils/internal/gobrightapi"
 	"terraform-provider-saasutils/internal/zitadelapi"
 )
@@ -35,15 +36,17 @@ type stringFunctionsProvider struct {
 // providerData bundles each sub-block's authenticated client. Any field may be
 // nil if the corresponding sub-block is absent from the provider HCL.
 type providerData struct {
-	CKBox    *ckboxapi.APIClient
-	GoBright *gobrightapi.APIClient
-	Zitadel  *zitadelapi.Client
+	CKBox      *ckboxapi.APIClient
+	Confluence *confluenceapi.Client
+	GoBright   *gobrightapi.APIClient
+	Zitadel    *zitadelapi.Client
 }
 
 type providerConfigModel struct {
-	CKBox    *ckboxConfigModel    `tfsdk:"ckbox"`
-	GoBright *gobrightConfigModel `tfsdk:"gobright"`
-	Zitadel  *zitadelConfigModel  `tfsdk:"zitadel"`
+	CKBox      *ckboxConfigModel      `tfsdk:"ckbox"`
+	Confluence *confluenceConfigModel `tfsdk:"confluence"`
+	GoBright   *gobrightConfigModel   `tfsdk:"gobright"`
+	Zitadel    *zitadelConfigModel    `tfsdk:"zitadel"`
 }
 
 type ckboxConfigModel struct {
@@ -52,6 +55,12 @@ type ckboxConfigModel struct {
 	Password       types.String `tfsdk:"password"`
 	OrganizationId types.String `tfsdk:"organization_id"`
 	SubscriptionId types.String `tfsdk:"subscription_id"`
+}
+
+type confluenceConfigModel struct {
+	Site  types.String `tfsdk:"site"`
+	User  types.String `tfsdk:"user"`
+	Token types.String `tfsdk:"token"`
 }
 
 type gobrightConfigModel struct {
@@ -85,6 +94,14 @@ func (p *stringFunctionsProvider) Schema(_ context.Context, _ provider.SchemaReq
 					"password":        schema.StringAttribute{Optional: true, Sensitive: true},
 					"organization_id": schema.StringAttribute{Optional: true},
 					"subscription_id": schema.StringAttribute{Optional: true},
+				},
+			},
+			"confluence": schema.SingleNestedBlock{
+				Description: "Confluence Cloud access (REST API v2), with an Atlassian account and API token.",
+				Attributes: map[string]schema.Attribute{
+					"site":  schema.StringAttribute{Optional: true, Description: "Site host name or base URL, e.g. example.atlassian.net"},
+					"user":  schema.StringAttribute{Optional: true, Description: "Atlassian account email"},
+					"token": schema.StringAttribute{Optional: true, Sensitive: true, Description: "Atlassian API token of user"},
 				},
 			},
 			"gobright": schema.SingleNestedBlock{
@@ -174,6 +191,51 @@ func configureCKBox(ctx context.Context, cfg *ckboxConfigModel, resp *provider.C
 		return nil
 	}
 	return client
+}
+
+// configureConfluence builds a Confluence client when the confluence
+// sub-block is fully populated. It treats partial configuration as a hard
+// error and defers the setup when a value is only known at apply.
+func configureConfluence(ctx context.Context, cfg *confluenceConfigModel, resp *provider.ConfigureResponse) *confluenceapi.Client {
+	if cfg == nil {
+		return nil
+	}
+
+	type pair struct {
+		name string
+		val  types.String
+	}
+	fields := []pair{
+		{"site", cfg.Site},
+		{"user", cfg.User},
+		{"token", cfg.Token},
+	}
+
+	var missing []string
+	setCount := 0
+	for _, f := range fields {
+		switch {
+		case f.val.IsUnknown():
+			tflog.Debug(ctx, "Confluence configuration has unknown values, deferring client setup to apply")
+			return nil
+		case isSet(f.val):
+			setCount++
+		default:
+			missing = append(missing, f.name)
+		}
+	}
+	if setCount == 0 {
+		return nil
+	}
+	if setCount < len(fields) {
+		resp.Diagnostics.AddError(
+			"Invalid confluence provider configuration",
+			"All confluence fields (site, user, token) must be set together. Missing: "+strings.Join(missing, ", "),
+		)
+		return nil
+	}
+
+	return confluenceapi.NewClient(cfg.Site.ValueString(), cfg.User.ValueString(), cfg.Token.ValueString(), 60*time.Second)
 }
 
 // configureGoBright builds (and authenticates) a GoBright client when the
@@ -321,6 +383,11 @@ func (p *stringFunctionsProvider) Configure(ctx context.Context, req provider.Co
 		return
 	}
 
+	data.Confluence = configureConfluence(ctx, config.Confluence, resp)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	data.GoBright = configureGoBright(ctx, config.GoBright, resp)
 	if resp.Diagnostics.HasError() {
 		return
@@ -354,6 +421,7 @@ func (p *stringFunctionsProvider) Resources(_ context.Context) []func() resource
 	return []func() resource.Resource{
 		NewCkboxEnvResource,
 		NewCkboxAccessKeyResource,
+		NewConfluencePageResource,
 		NewGoBrightIntegrationResource,
 		NewZitadelInstanceResource,
 	}
