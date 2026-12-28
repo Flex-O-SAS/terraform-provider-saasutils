@@ -54,6 +54,23 @@ golangci-lint run
 go test -v terraform-provider-saasutils/internal/provider
 ```
 
+### Confluence integration tests
+
+`TestIntegrationConfluencePage_*` run against a real Confluence Cloud site: they create, update and
+trash child pages of a test page. They are skipped unless `TF_ACC` and the variables below are set.
+
+```
+CONFLUENCE_SITE=saas-office.atlassian.net \
+CONFLUENCE_USER=<atlassian account email> \
+CONFLUENCE_TOKEN_FILE=~/.confluence-key \
+CONFLUENCE_SPACE=platform \
+CONFLUENCE_PARENT=1226309633 \
+make testint
+```
+
+`CONFLUENCE_TOKEN` can replace `CONFLUENCE_TOKEN_FILE`. Page 1226309633 is
+[Tests terraform-provider-saasutils](https://saas-office.atlassian.net/wiki/spaces/platform/pages/1226309633).
+
 ## Running an example
 
 ```
