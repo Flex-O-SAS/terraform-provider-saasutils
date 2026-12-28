@@ -121,6 +121,10 @@ func (m *confluenceMock) handle(w http.ResponseWriter, r *http.Request) {
 		case http.MethodPut:
 			var req confluenceapi.PageRequest
 			_ = json.NewDecoder(r.Body).Decode(&req)
+			if req.ID != id {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"message": "id: must not be null"})
+				return
+			}
 			if req.Version == nil || req.Version.Number != p.VersionNumber()+1 {
 				writeJSON(w, http.StatusConflict, map[string]any{"message": "version conflict"})
 				return

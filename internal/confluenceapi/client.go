@@ -248,6 +248,7 @@ func (c *Client) CreatePage(ctx context.Context, req PageRequest) (*Page, error)
 
 // UpdatePage replaces a page. req.Version.Number must be the current version + 1.
 func (c *Client) UpdatePage(ctx context.Context, id string, req PageRequest) (*Page, error) {
+	req.ID = id // required in the body, not only in the path
 	var p Page
 	if err := c.do(ctx, http.MethodPut, "/wiki/api/v2/pages/"+url.PathEscape(id), req, &p); err != nil {
 		return nil, err
